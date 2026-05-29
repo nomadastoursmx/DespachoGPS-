@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Constructor GTFS</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f8f7f4;--surface:#ffffff;--surface2:#f2f0ec;
+  --border:#e2dfd8;--border2:#ccc9c1;
+  --text:#1a1917;--text2:#6b6960;--text3:#a09d97;
+  --accent:#1a6ef5;--accent-bg:#eaf0fe;--accent-border:#b8cffe;
+  --success:#1a7a40;--success-bg:#e8f5ed;
+  --warn:#925a00;--warn-bg:#fef3e0;
+  --danger:#b91c1c;--danger-bg:#fef2f2;
+  --r:10px;--r-lg:14px
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;min-height:100vh}
+
+/* ── Top bar ── */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;gap:0;height:52px;position:sticky;top:0;z-index:100}
+.step-pill{display:flex;align-items:center;gap:8px;padding:0 16px;height:100%;border-bottom:2px solid transparent;cursor:pointer;color:var(--text2);font-size:13px;font-weight:500;transition:color .15s;white-space:nowrap;user-select:none}
+.step-pill:hover{color:var(--text)}
+.step-pill.active{color:var(--accent);border-color:var(--accent)}
+.step-pill.done{color:var(--success)}
+.step-num{width:20px;height:20px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.step-pill.active .step-num{background:var(--accent);border-color:var(--accent);color:#fff}
+.step-pill.done .step-num{background:var(--success-bg);border-color:var(--success);color:var(--success)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.chip{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:500}
+.chip-ok{background:var(--success-bg);color:var(--success);border:1px solid #b6dfca}
+.chip-warn{background:var(--warn-bg);color:var(--warn);border:1px solid #f5d68a}
+.chip-err{background:var(--danger-bg);color:var(--danger);border:1px solid #fca5a5}
+
+/* ── Page ── */
+.page{display:none;max-width:860px;margin:0 auto;padding:32px 24px 80px}
+.page.active{display:block}
+
+/* ── Hero ── */
+.hero{margin-bottom:32px}
+.hero h2{font-size:22px;font-weight:600;margin-bottom:6px}
+.hero p{color:var(--text2);font-size:15px;line-height:1.6}
+.hint-box{background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:var(--r);padding:12px 16px;font-size:13px;color:#1a3a8c;margin-top:12px;display:flex;gap:10px;align-items:flex-start}
+.hint-icon{flex-shrink:0;font-size:16px;line-height:1}
+
+/* ── Forms ── */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.form-grid.single{grid-template-columns:1fr}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.4px}
+.field label span{font-weight:400;color:var(--text3);text-transform:none;letter-spacing:0}
+.field input,.field select,.field textarea{
+  padding:9px 12px;border:1px solid var(--border2);border-radius:var(--r);
+  font-size:14px;font-family:inherit;color:var(--text);background:var(--surface);
+  outline:none;transition:border-color .15s
+}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(26,110,245,.1)}
+.field .note{font-size:12px;color:var(--text3)}
+.days-row{display:flex;gap:6px;flex-wrap:wrap}
+.day-btn{width:38px;height:38px;border-radius:8px;border:1px solid var(--border2);background:var(--surface);cursor:pointer;font-size:13px;font-weight:600;color:var(--text2);transition:all .15s}
+.day-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ── Map ── */
+.map-frame{border-radius:var(--r-lg);overflow:hidden;border:1px solid var(--border2);margin:16px 0}
+#map{height:360px}
+.map-controls{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.mode-badge{padding:5px 12px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid}
+.mode-place{background:#fff8e6;color:#7a4800;border-color:#f5c84c}
+.mode-view{background:var(--surface2);color:var(--text2);border-color:var(--border)}
+
+/* ── Stop list ── */
+.stop-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.stop-row{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);transition:border-color .15s}
+.stop-row:hover{border-color:var(--border2)}
+.stop-num{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.stop-name{flex:1;font-weight:500;font-size:13px}
+.stop-coords{font-size:12px;color:var(--text3);font-family:monospace}
+.stop-del{width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer;font-size:14px;color:var(--text3);display:flex;align-items:center;justify-content:center;transition:all .15s}
+.stop-del:hover{background:var(--danger-bg);border-color:#fca5a5;color:var(--danger)}
+.empty-state{text-align:center;padding:32px 0;color:var(--text3)}
+.empty-icon{font-size:28px;margin-bottom:8px}
+
+/* ── Route builder ── */
+.route-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;margin-bottom:10px}
+.route-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.route-badge{padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;font-family:monospace}
+.stop-order{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.order-item{display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--surface2);border-radius:7px;font-size:13px}
+.order-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.order-line{width:2px;height:12px;background:var(--border2);margin-left:3px;margin-top:-2px;margin-bottom:-2px}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px;border-radius:var(--r);font-size:14px;font-weight:500;cursor:pointer;border:1px solid;transition:all .15s;font-family:inherit;text-decoration:none}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:#155dd4}
+.btn-primary:disabled{background:#93b4f8;border-color:#93b4f8;cursor:not-allowed}
+.btn-secondary{background:var(--surface);border-color:var(--border2);color:var(--text)}
+.btn-secondary:hover{background:var(--surface2)}
+.btn-ghost{background:transparent;border-color:transparent;color:var(--text2);padding:9px 12px}
+.btn-ghost:hover{background:var(--surface2);color:var(--text)}
+.btn-danger{background:transparent;border-color:#fca5a5;color:var(--danger)}
+.btn-danger:hover{background:var(--danger-bg)}
+.btn-lg{padding:12px 24px;font-size:15px;font-weight:600}
+.btn-row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.btn-sm{padding:6px 12px;font-size:12px}
+
+/* ── Nav footer ── */
+.nav-footer{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 24px;display:flex;justify-content:space-between;align-items:center;z-index:99}
+.nav-progress{font-size:12px;color:var(--text3)}
+
+/* ── Export panel ── */
+.export-checklist{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.check-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;background:var(--surface2);border-radius:var(--r);cursor:pointer}
+.check-row label{cursor:pointer;font-size:13px;line-height:1.4}
+.check-row input{flex-shrink:0;margin-top:1px;accent-color:var(--accent)}
+.check-sub{font-size:12px;color:var(--text3)}
+.val-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.val-row{display:flex;align-items:flex-start;gap:8px;font-size:13px;padding:8px 0;border-bottom:1px solid var(--border)}
+.val-row:last-child{border:none}
+.v-ok{color:var(--success)}
+.v-warn{color:var(--warn)}
+.v-err{color:var(--danger)}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.summary-card{background:var(--surface2);border-radius:var(--r);padding:14px;text-align:center}
+.summary-num{font-size:26px;font-weight:700;color:var(--accent)}
+.summary-lbl{font-size:12px;color:var(--text2);margin-top:2px}
+
+/* ── Misc ── */
+.section-title{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+.divider{height:1px;background:var(--border);margin:20px 0}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.tag-blue{background:var(--accent-bg);color:var(--accent)}
+.tag-green{background:var(--success-bg);color:var(--success)}
+.color-swatch{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);display:inline-block;vertical-align:middle}
+
+/* ── Toast ── */
+#toast{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);background:#1a1917;color:#f8f7f4;padding:10px 20px;border-radius:24px;font-size:13px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;z-index:999;white-space:nowrap}
+#toast.show{opacity:1}
+
+.leaflet-container{background:#e8e4dd!important}
+
+/* ── Emergency panel ── */
+#emerg-panel{display:none;margin-top:12px;border:1.5px solid #fca5a5;border-radius:var(--r-lg);overflow:hidden}
+#emerg-panel.open{display:block}
+.emerg-header{background:#fef2f2;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #fca5a5}
+.emerg-title{font-size:13px;font-weight:700;color:var(--danger);display:flex;align-items:center;gap:6px}
+.emerg-body{background:var(--surface);padding:12px 14px}
+.emerg-addr{display:flex;gap:6px;margin-bottom:10px}
+.emerg-addr input{flex:1;padding:8px 11px;border:1px solid var(--border2);border-radius:var(--r);font-size:13px;font-family:inherit;outline:none}
+.emerg-addr input:focus{border-color:var(--danger);box-shadow:0 0 0 3px rgba(185,28,28,.08)}
+.emerg-addr button{padding:8px 12px;background:var(--danger);color:#fff;border:none;border-radius:var(--r);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.emerg-addr button:hover{background:#991b1b}
+.emerg-hint{font-size:12px;color:var(--text3);margin-bottom:10px}
+.emerg-mode-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;background:#fef2f2;color:var(--danger);border:1px solid #fca5a5;animation:pulse-red 1.2s infinite}
+@keyframes pulse-red{0%,100%{opacity:1}50%{opacity:.6}}
+.ranking{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.rank-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r);border:1px solid var(--border);background:var(--surface2);font-size:13px;transition:all .2s}
+.rank-row.winner{background:#f0fdf4;border-color:#86efac}
+.rank-row.dispatched{background:#eff6ff;border-color:#93c5fd;animation:dispatch-pulse .8s 3}
+@keyframes dispatch-pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.rank-medal{font-size:16px;flex-shrink:0;width:24px;text-align:center}
+.rank-name{flex:1;font-weight:500}
+.rank-time{font-family:monospace;font-weight:700;font-size:13px}
+.rank-km{font-size:11px;color:var(--text3)}
+.rank-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:#dcfce7;color:#166534}
+.rank-slow{color:var(--text3)}
+.emerg-clear{background:transparent;border:1px solid var(--border2);border-radius:var(--r);padding:6px 12px;font-size:12px;cursor:pointer;color:var(--text2);margin-top:8px}
+.emerg-clear:hover{background:var(--surface2)}
+
+/* ── Fuel panel ── */
+.fuel-route-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:14px;margin-bottom:10px}
+.fuel-route-header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.fuel-route-badge{padding:3px 10px;border-radius:6px;font-size:12px;font-weight:700;font-family:monospace}
+.fuel-inputs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.fuel-result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.fuel-kpi{background:var(--surface2);border-radius:var(--r);padding:12px;text-align:center;border:1px solid var(--border)}
+.fuel-kpi .fnum{font-size:20px;font-weight:700;color:var(--accent);font-family:monospace}
+.fuel-kpi .flbl{font-size:11px;color:var(--text2);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+.fuel-total{background:var(--accent-bg);border:1px solid var(--accent-border);border-radius:var(--r-lg);padding:16px;margin-top:16px}
+.fuel-total-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.fuel-total-item{text-align:center}
+.fuel-total-num{font-size:26px;font-weight:700;color:var(--accent);font-family:monospace}
+.fuel-total-lbl{font-size:12px;color:var(--text2);margin-top:2px}
+.fuel-empty{text-align:center;padding:40px 0;color:var(--text3)}
+.fuel-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+.fuel-table th{background:var(--surface2);color:var(--text2);padding:8px 10px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--border)}
+.fuel-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--text)}
+.fuel-table tr:last-child td{border:none}
+.fuel-table tr:hover td{background:var(--surface2)}
+.global-fuel{background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);padding:12px;margin-bottom:16px}
+.global-fuel-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+</style>
+</head>
+<body>
+
+<!-- Step bar -->
+<div class="topbar">
+  <div class="step-pill active" id="pill-0" onclick="goStep(0)">
+    <div class="step-num" id="snum-0">1</div> Institución
+  </div>
+  <div class="step-pill" id="pill-1" onclick="goStep(1)">
+    <div class="step-num" id="snum-1">2</div> Paradas
+  </div>
+  <div class="step-pill" id="pill-2" onclick="goStep(2)">
+    <div class="step-num" id="snum-2">3</div> Rutas
+  </div>
+  <div class="step-pill" id="pill-3" onclick="goStep(3)">
+    <div class="step-num" id="snum-3">4</div> Exportar
+  </div>
+  <div class="step-pill" id="pill-4" onclick="goStep(4)">
+    <div class="step-num" id="snum-4">5</div> Combustible
+  </div>
+  <div class="topbar-right">
+    <span id="status-chip" class="chip chip-warn">Incompleto</span>
+  </div>
+</div>
+
+<!-- ═══════════════ STEP 1: INSTITUCIÓN ═══════════════ -->
+<div class="page active" id="page-0">
+  <div class="hero">
+    <h2>Datos de la institución</h2>
+    <p>Esta información identifica quién opera el servicio de transporte en el archivo GTFS.</p>
+    <div class="hint-box">
+      <span class="hint-icon">💡</span>
+      <span>GTFS (General Transit Feed Specification) es el formato estándar que usan Google Maps, HERE y otras plataformas para mostrar rutas de transporte público.</span>
+    </div>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label>Nombre de la institución <span>*requerido</span></label>
+      <input id="ag_name" placeholder="Ej: Bomberos Chiapas" maxlength="100"/>
+    </div>
+    <div class="field">
+      <label>Sitio web</label>
+      <input id="ag_url" placeholder="https://ejemplo.gob.mx" type="url"/>
+      <span class="note">Opcional, pero recomendado</span>
+    </div>
+    <div class="field">
+      <label>Zona horaria</label>
+      <select id="ag_tz">
+        <option value="America/Mexico_City">Ciudad de México / Chiapas (UTC−6)</option>
+        <option value="America/Tijuana">Tijuana / Baja California (UTC−8)</option>
+        <option value="America/Cancun">Cancún / Quintana Roo (UTC−5)</option>
+        <option value="America/Chihuahua">Chihuahua / Sonora (UTC−7)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Teléfono <span>opcional</span></label>
+      <input id="ag_phone" placeholder="+52 961 000 0000" maxlength="30"/>
+    </div>
+    <div class="field">
+      <label>Inicio de servicio</label>
+      <input id="svc_start" type="date"/>
+    </div>
+    <div class="field">
+      <label>Fin de servicio</label>
+      <input id="svc_end" type="date"/>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Días de operación</div>
+  <div class="days-row" id="days-row">
+    <button class="day-btn on" data-d="monday">L</button>
+    <button class="day-btn on" data-d="tuesday">M</button>
+    <button class="day-btn on" data-d="wednesday">X</button>
+    <button class="day-btn on" data-d="thursday">J</button>
+    <button class="day-btn on" data-d="friday">V</button>
+    <button class="day-btn" data-d="saturday">S</button>
+    <button class="day-btn" data-d="sunday">D</button>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Tipo de vehículo</div>
+  <div class="form-grid single">
+    <div class="field">
+      <select id="def_mode">
+        <option value="3">Autobús / Unidad terrestre</option>
+        <option value="200">Vehículo de emergencias</option>
+        <option value="101">Automóvil / Coche</option>
+        <option value="102">Camioneta / Pick-up</option>
+        <option value="103">Motocicleta</option>
+        <option value="1">Metro / Tren urbano</option>
+        <option value="0">Tranvía</option>
+        <option value="4">Ferry / Embarcación</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ STEP 2: PARADAS ═══════════════ -->
+<div class="page" id="page-1">
+  <div class="hero">
+    <h2>Agregar paradas</h2>
+    <p>Las paradas son los puntos donde los pasajeros suben o bajan. Cada ruta conectará estas paradas en orden.</p>
+  </div>
+
+  <div class="hint-box" id="map-hint">
+    <span class="hint-icon">🗺️</span>
+    <span><strong>Modo mapa activo:</strong> haz clic en cualquier punto del mapa para colocar una parada ahí.</span>
+  </div>
+
+  <div class="map-controls" style="margin-top:16px">
+    <div class="mode-badge mode-place" id="mode-label">📍 Clic para colocar parada</div>
+    <button class="btn btn-secondary btn-sm" onclick="centerMap()">Centrar mapa</button>
+    <button class="btn btn-secondary btn-sm" id="sim-btn" onclick="toggleSim()">▶ Simular unidades en mapa</button>
+    <button class="btn btn-sm" id="emerg-btn" onclick="toggleEmergMode()"
+      style="background:#fef2f2;border:1px solid #fca5a5;color:var(--danger);font-weight:600">
+      🚨 Emergencia
+    </button>
+    <span id="sim-count" style="font-size:12px;color:var(--success);font-weight:500"></span>
+  </div>
+
+  <!-- Emergency panel -->
+  <div id="emerg-panel">
+    <div class="emerg-header">
+      <div class="emerg-title">
+        <span id="emerg-mode-indicator">🚨 Modo emergencia</span>
+        <span id="emerg-active-badge" style="display:none" class="emerg-mode-badge">● Marcando punto</span>
+      </div>
+      <button class="emerg-clear" onclick="clearEmergency()">✕ Cancelar</button>
+    </div>
+    <div class="emerg-body">
+      <div class="emerg-addr">
+        <input id="emerg-addr-input" placeholder="Buscar dirección... ej: Av. Central, Tuxtla Gutiérrez"/>
+        <button onclick="geocodeAddress()">Buscar</button>
+      </div>
+      <div class="emerg-hint" id="emerg-hint">
+        📍 O haz clic directamente en el mapa para marcar el punto de emergencia.
+      </div>
+      <div id="emerg-point-info" style="display:none;font-size:12px;color:var(--text2);margin-bottom:8px"></div>
+      <div id="ranking" class="ranking"></div>
+    </div>
+  </div>
+
+  <div class="map-frame">
+    <div id="map"></div>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">O agregar manualmente</div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label>Nombre de la parada <span>*</span></label>
+      <input id="sn_name" placeholder="Ej: Estación Central" maxlength="100"/>
+    </div>
+    <div class="field">
+      <label>Descripción <span>opcional</span></label>
+      <input id="sn_desc" placeholder="Frente al hospital..." maxlength="200"/>
+    </div>
+    <div class="field">
+      <label>Latitud</label>
+      <input id="sn_lat" placeholder="16.750000" type="number" step="0.000001"/>
+    </div>
+    <div class="field">
+      <label>Longitud</label>
+      <input id="sn_lon" placeholder="-93.110000" type="number" step="0.000001"/>
+    </div>
+  </div>
+  <button class="btn btn-secondary" onclick="addManualStop()" style="margin-top:4px">+ Agregar parada</button>
+
+  <div class="divider"></div>
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <div class="section-title" style="margin:0">Paradas registradas</div>
+    <span class="tag tag-blue" id="stop-count-tag">0 paradas</span>
+  </div>
+  <div class="stop-list" id="stop-list">
+    <div class="empty-state">
+      <div class="empty-icon">📍</div>
+      <div>Aún no hay paradas.<br>Haz clic en el mapa o agrégalas manualmente.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ STEP 3: RUTAS ═══════════════ -->
+<div class="page" id="page-2">
+  <div class="hero">
+    <h2>Crear rutas</h2>
+    <p>Una ruta conecta varias paradas en secuencia. Puedes crear múltiples rutas con diferentes trayectos y horarios.</p>
+  </div>
+
+  <div id="no-stops-warn" style="display:none">
+    <div class="hint-box" style="background:var(--warn-bg);border-color:#f5c84c;color:var(--warn)">
+      <span class="hint-icon">⚠️</span>
+      <span>Necesitas agregar al menos 1 parada en el paso anterior antes de crear rutas.</span>
+    </div>
+  </div>
+
+  <div id="route-form">
+    <div class="form-grid">
+      <div class="field">
+        <label>Nombre de la ruta <span>*</span></label>
+        <input id="r_name" placeholder="Ej: Ruta Hospital Central" maxlength="100"/>
+      </div>
+      <div class="field">
+        <label>Código corto <span>*</span></label>
+        <input id="r_short" placeholder="Ej: R1" maxlength="10"/>
+      </div>
+      <div class="field">
+        <label>Hora de primer viaje</label>
+        <input id="r_start" value="06:00:00" placeholder="06:00:00"/>
+        <span class="note">Formato HH:MM:SS</span>
+      </div>
+      <div class="field">
+        <label>Intervalo entre viajes (min)</label>
+        <input id="r_freq" type="number" value="15" min="1" max="720"/>
+      </div>
+      <div class="field">
+        <label>Número de viajes al día</label>
+        <input id="r_trips" type="number" value="10" min="1" max="100"/>
+      </div>
+      <div class="field">
+        <label>Tipo de vehículo</label>
+        <select id="r_type">
+          <option value="3">Autobús / Unidad terrestre</option>
+          <option value="200">Vehículo de emergencias</option>
+          <option value="101">Automóvil / Coche</option>
+          <option value="102">Camioneta / Pick-up</option>
+          <option value="103">Motocicleta</option>
+          <option value="1">Metro / Tren urbano</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-title">Color de la ruta</div>
+    <div class="form-grid" style="align-items:end">
+      <div class="field">
+        <label>Color de línea (hex sin #)</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="r_color" value="1a6ef5" maxlength="6" style="flex:1"/>
+          <span class="color-swatch" id="color-preview" style="background:#1a6ef5;width:36px;height:36px;border-radius:8px"></span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Color del texto (hex sin #)</label>
+        <input id="r_tcolor" value="ffffff" maxlength="6"/>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-title">Selecciona las paradas de esta ruta (en orden)</div>
+    <div id="stop-picker" style="display:flex;flex-direction:column;gap:6px">
+      <div class="empty-state">
+        <div>Ve al paso 2 y agrega paradas primero.</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="saveRoute()">Guardar ruta</button>
+    </div>
+  </div>
+
+  <div id="routes-saved" style="margin-top:24px"></div>
+</div>
+
+<!-- ═══════════════ STEP 4: EXPORTAR ═══════════════ -->
+<div class="page" id="page-3">
+  <div class="hero">
+    <h2>Exportar archivo GTFS</h2>
+    <p>Revisa el resumen y descarga tu archivo GTFS listo para subir a Google Maps, plataformas de tránsito o validadores oficiales.</p>
+  </div>
+
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="summary-num" id="ex-stops">0</div>
+      <div class="summary-lbl">Paradas</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-num" id="ex-routes">0</div>
+      <div class="summary-lbl">Rutas</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-num" id="ex-trips">0</div>
+      <div class="summary-lbl">Viajes totales</div>
+    </div>
+  </div>
+
+  <div class="section-title">Verificación antes de exportar</div>
+  <div class="val-list" id="val-list"></div>
+
+  <div class="divider"></div>
+  <div class="section-title">Opciones del archivo</div>
+  <div class="export-checklist">
+    <div class="check-row">
+      <input type="checkbox" id="inc_fi" checked/>
+      <label for="inc_fi">
+        <div>feed_info.txt</div>
+        <div class="check-sub">Metadatos del proveedor — recomendado por validadores GTFS</div>
+      </label>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="inc_sh" checked/>
+      <label for="inc_sh">
+        <div>shapes.txt</div>
+        <div class="check-sub">Trayectoria geográfica de cada ruta en el mapa</div>
+      </label>
+    </div>
+    <div class="check-row">
+      <input type="checkbox" id="inc_tr"/>
+      <label for="inc_tr">
+        <div>transfers.txt</div>
+        <div class="check-sub">Transbordos automáticos entre paradas cercanas (&lt;200m)</div>
+      </label>
+    </div>
+  </div>
+
+  <div class="form-grid" style="margin-top:12px">
+    <div class="field">
+      <label>Nombre del archivo ZIP</label>
+      <input id="zip_name" value="gtfs_feed" maxlength="60"/>
+    </div>
+    <div class="field">
+      <label>Versión del feed</label>
+      <input id="feed_ver" value="1.0" maxlength="20"/>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary btn-lg" onclick="exportGTFS()" id="btn-export">⬇ Descargar GTFS (.zip)</button>
+    <button class="btn btn-secondary" onclick="exportJSON()">Ver datos en JSON</button>
+  </div>
+
+  <div style="margin-top:20px;background:var(--surface2);border-radius:var(--r);padding:14px;font-size:12px;color:var(--text2);line-height:1.7">
+    <strong>Archivos incluidos:</strong> agency.txt · stops.txt · routes.txt · calendar.txt · trips.txt · stop_times.txt<br>
+    <strong>Con opciones:</strong> feed_info.txt · shapes.txt · transfers.txt
+  </div>
+</div>
+
+<!-- ═══════════════ STEP 5: COMBUSTIBLE ═══════════════ -->
+<div class="page" id="page-4">
+  <div class="hero">
+    <h2>⛽ Calculadora de combustible</h2>
+    <p>Estima el consumo y costo de combustible de tu flota usando las distancias reales de cada ruta calculadas con OSRM.</p>
+  </div>
+
+  <!-- Precio global y tipo de combustible -->
+  <div class="global-fuel">
+    <div class="section-title" style="margin:0 0 4px">Parámetros generales</div>
+    <div class="global-fuel-grid">
+      <div class="field">
+        <label>Precio del litro (MXN)</label>
+        <input id="fuel_price" type="number" value="24.50" step="0.01" min="0" oninput="recalcFuel()"/>
+        <span class="note">Precio actual en Chiapas ≈ $24.50</span>
+      </div>
+      <div class="field">
+        <label>Días de operación al mes</label>
+        <input id="fuel_days" type="number" value="26" min="1" max="31" oninput="recalcFuel()"/>
+        <span class="note">Promedio considerando días de descanso</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Totales globales -->
+  <div class="fuel-total" id="fuel-total-box" style="display:none">
+    <div style="font-size:13px;font-weight:600;color:var(--accent)">Resumen total de la flota</div>
+    <div class="fuel-total-grid">
+      <div class="fuel-total-item">
+        <div class="fuel-total-num" id="ft-km">0</div>
+        <div class="fuel-total-lbl">km/día toda la flota</div>
+      </div>
+      <div class="fuel-total-item">
+        <div class="fuel-total-num" id="ft-lt">0</div>
+        <div class="fuel-total-lbl">litros/día</div>
+      </div>
+      <div class="fuel-total-item">
+        <div class="fuel-total-num" id="ft-mes">$0</div>
+        <div class="fuel-total-lbl">costo mensual estimado</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Por ruta -->
+  <div class="divider"></div>
+  <div class="section-title">Configuración por ruta</div>
+  <div id="fuel-routes-list">
+    <div class="fuel-empty">
+      <div style="font-size:28px;margin-bottom:8px">⛽</div>
+      <div>Crea rutas en el Paso 3 para calcular el combustible.<br>
+      Si ya tienes rutas, haz clic en <strong>Calcular distancias</strong>.</div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="calcFuelDistances()" id="btn-fuel-calc">📡 Calcular distancias con OSRM</button>
+    <button class="btn btn-secondary" onclick="exportFuelCSV()">⬇ Exportar reporte CSV</button>
+  </div>
+
+  <!-- Tabla resumen -->
+  <div id="fuel-table-wrap" style="display:none">
+    <div class="divider"></div>
+    <div class="section-title">Tabla resumen</div>
+    <table class="fuel-table">
+      <thead>
+        <tr>
+          <th>Ruta</th><th>km/viaje</th><th>Viajes/día</th>
+          <th>km/día</th><th>L/día</th><th>L/mes</th><th>$/mes</th>
+        </tr>
+      </thead>
+      <tbody id="fuel-table-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Nav footer -->
+<div class="nav-footer">
+  <button class="btn btn-ghost" onclick="prevStep()" id="btn-prev">← Anterior</button>
+  <span class="nav-progress" id="nav-progress">Paso 1 de 5</span>
+  <button class="btn btn-primary" onclick="nextStep()" id="btn-next">Siguiente →</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── State ──
+const S = {
+  step: 0,
+  stops: [],
+  routes: [],
+  sid: 1,
+  rid: 1
+};
+
+// ── Map (lazy init — el div está oculto al cargar) ──
+let map = null, stopLayer = null, routeLayer = null, simLayer = null;
+let simIntervals = [], simActive = false;
+let emergMode = false, emergMarker = null, emergLayer = null, emergDispatchLayer = null;
+let emergPoint = null;
+
+function initMap() {
+  if (map) { setTimeout(()=>map.invalidateSize(),50); return; }
+  map = L.map('map').setView([16.75,-93.11],12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM'}).addTo(map);
+  stopLayer = L.layerGroup().addTo(map);
+  routeLayer = L.layerGroup().addTo(map);
+  simLayer = L.layerGroup().addTo(map);
+  emergLayer = L.layerGroup().addTo(map);
+  emergDispatchLayer = L.layerGroup().addTo(map);
+  map.on('click', e => {
+    if (emergMode) {
+      placeEmergencyPoint(e.latlng.lat, e.latlng.lng);
+      return;
+    }
+    const name = prompt('Nombre de la parada:');
+    if (!name || !name.trim()) return;
+    addStop({ name: clean(name), lat: +e.latlng.lat.toFixed(6), lon: +e.latlng.lng.toFixed(6), desc: '' });
+  });
+  // Re-draw any existing stops/routes (e.g. if user navigates back)
+  S.stops.forEach(s => {
+    const m = L.circleMarker([s.lat,s.lon],{radius:8,fillColor:'#1a6ef5',color:'#fff',weight:2,fillOpacity:.9})
+      .addTo(stopLayer).bindPopup(`<b>${s.name}</b>`);
+    s._m = m;
+  });
+  S.routes.forEach(r => {
+    const pts = r.ids.map(id=>S.stops.find(s=>s.id===id)).filter(Boolean);
+    if (pts.length>1) L.polyline(pts.map(s=>[s.lat,s.lon]),{color:`#${r.color}`,weight:3,opacity:.8}).addTo(routeLayer);
+  });
+  setTimeout(()=>map.invalidateSize(),100);
+}
+
+// ── Steps ──
+function goStep(n) {
+  if (n === 1) { setTimeout(initMap, 80); }
+  if (n === 2) buildStopPicker();
+  if (n === 3) buildExport();
+  if (n === 4) buildFuelPage();
+  document.querySelectorAll('.page').forEach((p,i) => p.classList.toggle('active', i===n));
+  document.querySelectorAll('.step-pill').forEach((p,i) => {
+    p.classList.toggle('active', i===n);
+    if (i < n && !p.classList.contains('active')) p.classList.add('done');
+    else if (i >= n) p.classList.remove('done');
+  });
+  S.step = n;
+  document.getElementById('btn-prev').style.visibility = n===0 ? 'hidden':'visible';
+  document.getElementById('btn-next').textContent = n===4 ? '✓ Listo' : 'Siguiente →';
+  document.getElementById('nav-progress').textContent = `Paso ${n+1} de 5`;
+  for (let i=0;i<5;i++) {
+    const el = document.getElementById(`snum-${i}`);
+    if (!el) continue;
+    if (i < n) el.textContent = '✓';
+    else el.textContent = i+1;
+  }
+  window.scrollTo(0,0);
+}
+function nextStep(){ if(S.step<4) goStep(S.step+1); }
+function prevStep(){ if(S.step>0) goStep(S.step-1); }
+
+// ── Stops ──
+function addStop(d) {
+  const stop = { id: S.sid++, ...d };
+  S.stops.push(stop);
+  if (stopLayer) {
+    const m = L.circleMarker([d.lat,d.lon],{radius:8,fillColor:'#1a6ef5',color:'#fff',weight:2,fillOpacity:.9})
+      .addTo(stopLayer).bindPopup(`<b>${d.name}</b>`);
+    stop._m = m;
+  }
+  renderStops();
+  updateStatus();
+  toast(`Parada "${d.name}" agregada`);
+}
+
+function addManualStop() {
+  const name = document.getElementById('sn_name').value.trim();
+  if (!name) { toast('Ingresa el nombre de la parada','e'); return; }
+  let lat = parseFloat(document.getElementById('sn_lat').value);
+  let lon = parseFloat(document.getElementById('sn_lon').value);
+  if (isNaN(lat)||isNaN(lon)) {
+    lat = +(16.75+(Math.random()-.5)*.04).toFixed(6);
+    lon = +(-93.11+(Math.random()-.5)*.04).toFixed(6);
+    toast('Coordenadas no ingresadas — se asignaron cerca de Chiapas','w');
+  }
+  if (lat<-90||lat>90||lon<-180||lon>180) { toast('Coordenadas fuera de rango','e'); return; }
+  addStop({ name:clean(name), lat, lon, desc:clean(document.getElementById('sn_desc').value) });
+  ['sn_name','sn_lat','sn_lon','sn_desc'].forEach(id => document.getElementById(id).value='');
+}
+
+function removeStop(id) {
+  if (!confirm('¿Eliminar esta parada?')) return;
+  const idx = S.stops.findIndex(s=>s.id===id);
+  if (idx<0) return;
+  if (stopLayer && S.stops[idx]._m) stopLayer.removeLayer(S.stops[idx]._m);
+  S.stops.splice(idx,1);
+  renderStops();
+  updateStatus();
+}
+
+function renderStops() {
+  document.getElementById('stop-count-tag').textContent = S.stops.length+' paradas';
+  const el = document.getElementById('stop-list');
+  if (!S.stops.length) {
+    el.innerHTML='<div class="empty-state"><div class="empty-icon">📍</div><div>Aún no hay paradas.<br>Haz clic en el mapa o agrégalas manualmente.</div></div>';
+    return;
+  }
+  el.innerHTML = S.stops.map((s,i)=>`
+    <div class="stop-row">
+      <div class="stop-num">${i+1}</div>
+      <div class="stop-name">${esc(s.name)}${s.desc?`<div style="font-size:11px;color:var(--text3)">${esc(s.desc)}</div>`:''}</div>
+      <div class="stop-coords">${s.lat}, ${s.lon}</div>
+      <button class="stop-del" onclick="removeStop(${s.id})" title="Eliminar">✕</button>
+    </div>`).join('');
+}
+
+function centerMap() {
+  if (!map) return;
+  if (!S.stops.length) { map.setView([16.75,-93.11],12); return; }
+  map.fitBounds(S.stops.map(s=>[s.lat,s.lon]),{padding:[30,30]});
+}
+
+// ── Routes ──
+function buildStopPicker() {
+  const el = document.getElementById('stop-picker');
+  const warn = document.getElementById('no-stops-warn');
+  const form = document.getElementById('route-form');
+  if (S.stops.length < 1) {
+    warn.style.display = 'block'; form.style.display = 'none'; return;
+  }
+  warn.style.display = 'none'; form.style.display = 'block';
+  el.innerHTML = S.stops.map(s=>`
+    <label style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--surface2);border-radius:8px;cursor:pointer;border:1px solid transparent">
+      <input type="checkbox" class="rsp" value="${s.id}" style="accent-color:var(--accent)"/>
+      <span style="font-size:13px;font-weight:500">${esc(s.name)}</span>
+      <span style="font-size:12px;color:var(--text3);margin-left:auto">${s.lat}, ${s.lon}</span>
+    </label>`).join('');
+}
+
+function saveRoute() {
+  const name = document.getElementById('r_name').value.trim();
+  const short = document.getElementById('r_short').value.trim();
+  if (!name||!short) { toast('Nombre y código son requeridos','e'); return; }
+  const ids = [...document.querySelectorAll('.rsp:checked')].map(c=>+c.value);
+  if (ids.length < 1) { toast('Selecciona al menos 1 parada para la ruta','e'); return; }
+  if (ids.length < 2) { toast('Ruta con 1 parada — solo disponible para modo emergencia','w'); }
+  const start = document.getElementById('r_start').value||'06:00:00';
+  if (!/^\d{1,2}:\d{2}:\d{2}$/.test(start)) { toast('Hora inválida — usa HH:MM:SS','e'); return; }
+  const freq = Math.max(1,parseInt(document.getElementById('r_freq').value)||15);
+  const trips = Math.max(1,parseInt(document.getElementById('r_trips').value)||10);
+  const col = (document.getElementById('r_color').value.replace('#','')||'1a6ef5').slice(0,6);
+  const tcol = (document.getElementById('r_tcolor').value.replace('#','')||'ffffff').slice(0,6);
+  const route = { id:S.rid++, name:clean(name), short:clean(short), type:+document.getElementById('r_type').value, color:col, tcolor:tcol, start, freq, trips, ids };
+  S.routes.push(route);
+
+  // draw on map (only if map was already initialized)
+  if (routeLayer) {
+    const pts = ids.map(id=>S.stops.find(s=>s.id===id)).filter(Boolean);
+    if (pts.length>1) L.polyline(pts.map(s=>[s.lat,s.lon]),{color:`#${col}`,weight:3,opacity:.8}).addTo(routeLayer);
+  }
+
+  renderRoutes();
+  updateStatus();
+  toast(`Ruta "${short}" creada`);
+
+  // reset form
+  ['r_name','r_short'].forEach(id=>document.getElementById(id).value='');
+  document.querySelectorAll('.rsp').forEach(c=>c.checked=false);
+}
+
+function removeRoute(id) {
+  if (!confirm('¿Eliminar esta ruta?')) return;
+  S.routes = S.routes.filter(r=>r.id!==id);
+  if (routeLayer) {
+    routeLayer.clearLayers();
+    S.routes.forEach(r=>{
+      const pts = r.ids.map(id=>S.stops.find(s=>s.id===id)).filter(Boolean);
+      if (pts.length>1) L.polyline(pts.map(s=>[s.lat,s.lon]),{color:`#${r.color}`,weight:3,opacity:.8}).addTo(routeLayer);
+    });
+  }
+  renderRoutes();
+  updateStatus();
+}
+
+// ── Simulation ──
+function toggleSim() {
+  simActive ? stopSim() : startSim();
+}
+
+// ── OSRM: fetch real road geometry between two points ──────────────────────
+// Returns array of [lat,lon] waypoints following actual streets.
+// Falls back to straight line if OSRM is unreachable.
+async function fetchRoadPath(from, to) {
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/` +
+    `${from.lon},${from.lat};${to.lon},${to.lat}` +
+    `?overview=full&geometries=geojson&steps=false`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('OSRM HTTP ' + res.status);
+    const data = await res.json();
+    if (data.code !== 'Ok' || !data.routes.length) throw new Error('No route');
+    // GeoJSON coords are [lon, lat] — flip to [lat, lon] for Leaflet
+    return data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+  } catch (e) {
+    // Fallback: straight line with a few intermediate points
+    console.warn('OSRM fallback (línea recta):', e.message);
+    return [[from.lat, from.lon], [to.lat, to.lon]];
+  }
+}
+
+// ── Pre-fetch all road segments for a route ────────────────────────────────
+// Returns an array of segments: each segment is an array of [lat,lon] points.
+async function buildRoadGeometry(stops) {
+  const segments = [];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const pts = await fetchRoadPath(stops[i], stops[i + 1]);
+    segments.push(pts);
+  }
+  return segments;
+}
+
+// ── Start simulation ────────────────────────────────────────────────────────
+async function startSim() {
+  if (!map) { toast('Ve al paso 2 primero para inicializar el mapa', 'e'); return; }
+  if (S.routes.length === 0) { toast('Crea al menos una ruta en el Paso 3 primero', 'e'); return; }
+  stopSim();
+  simActive = true;
+
+  const btn = document.getElementById('sim-btn');
+  btn.textContent = '⏳ Calculando rutas…';
+  btn.disabled = true;
+  btn.style.background = 'var(--warn-bg)';
+  btn.style.borderColor = '#f5c84c';
+  btn.style.color = 'var(--warn)';
+  document.getElementById('sim-count').textContent = 'Consultando OSRM…';
+
+  let vehicleCount = 0;
+  const promises = [];
+
+  S.routes.forEach((route, ri) => {
+    const stops = route.ids.map(id => S.stops.find(s => s.id === id)).filter(Boolean);
+    if (stops.length < 1) return;
+    const color = '#' + route.color;
+    const offset = ri * 2000;
+
+    // 1-stop route: unit is stationary at its base, available for emergency dispatch
+    if (stops.length === 1) {
+      const iconHtml =
+        `<div style="background:${color};color:#fff;border-radius:20px;` +
+        `padding:2px 8px;font-size:10px;font-weight:700;border:2px solid #fff;` +
+        `box-shadow:0 2px 6px rgba(0,0,0,.4);white-space:nowrap;line-height:18px">` +
+        `${route.short} ⚓</div>`;
+      const marker = L.marker([stops[0].lat, stops[0].lon], {
+        icon: L.divIcon({ html: iconHtml, className: '', iconAnchor: [0,10] }),
+        zIndexOffset: 600
+      }).addTo(simLayer)
+        .bindPopup(`<b>${route.name}</b><br><span style="font-size:12px;color:#555">⚓ En base — disponible para emergencia</span>`);
+      simIntervals.push({ clear() { if (simLayer) simLayer.removeLayer(marker); } });
+      vehicleCount++;
+      return;
+    }
+
+    // Forward vehicle
+    promises.push(
+      buildRoadGeometry(stops).then(segs => {
+        if (!simActive) return;
+        spawnVehicle({ stops, roadSegs: segs, color, label: route.short,
+                       routeName: route.name, startOffset: offset, reverse: false });
+        vehicleCount++;
+      })
+    );
+
+    // Return vehicle (reversed) — staggered by half the forward offset
+    if (stops.length >= 3) {
+      const rev = [...stops].reverse();
+      promises.push(
+        buildRoadGeometry(rev).then(segs => {
+          if (!simActive) return;
+          spawnVehicle({ stops: rev, roadSegs: segs, color, label: route.short,
+                         routeName: route.name, startOffset: offset + 1000, reverse: true });
+          vehicleCount++;
+        })
+      );
+    }
+  });
+
+  await Promise.all(promises);
+
+  if (!simActive) return; // user cancelled while fetching
+
+  btn.textContent = '⏹ Detener simulación';
+  btn.disabled = false;
+  btn.style.background = 'var(--danger-bg)';
+  btn.style.borderColor = '#fca5a5';
+  btn.style.color = 'var(--danger)';
+  document.getElementById('sim-count').textContent = `${vehicleCount} vehículos en ruta real`;
+  toast(`Simulación iniciada — ${vehicleCount} vehículos siguiendo calles reales`);
+}
+
+// ── Spawn one vehicle along pre-fetched road geometry ──────────────────────
+// roadSegs: array of segments, each = array of [lat,lon] road points.
+// The vehicle travels each segment's points in sequence, then loops.
+function spawnVehicle({ stops, roadSegs, color, label, routeName, startOffset, reverse }) {
+  const SPEED_KMH = 40;   // simulated vehicle speed
+  const DWELL_MS  = 1800; // pause at each stop (ms)
+
+  const dir = reverse ? '←' : '→';
+  const iconHtml =
+    `<div style="background:${color};color:#fff;border-radius:20px;` +
+    `padding:2px 8px;font-size:10px;font-weight:700;border:2px solid #fff;` +
+    `box-shadow:0 2px 6px rgba(0,0,0,.4);white-space:nowrap;line-height:18px">` +
+    `${label} ${dir}</div>`;
+
+  const marker = L.marker([stops[0].lat, stops[0].lon], {
+    icon: L.divIcon({ html: iconHtml, className: '', iconAnchor: [0, 10] }),
+    zIndexOffset: 600
+  }).addTo(simLayer);
+
+  // Flatten all road segments into one continuous list of waypoints,
+  // recording which stop index each waypoint belongs to.
+  // Structure: [ { pt:[lat,lon], stopIdx, isStopArrival } ]
+  const waypoints = [];
+  roadSegs.forEach((seg, si) => {
+    seg.forEach((pt, pi) => {
+      waypoints.push({
+        pt,
+        stopIdx: si,
+        isStopArrival: (pi === seg.length - 1) // last point of segment = arrival at next stop
+      });
+    });
+  });
+
+  let wpIdx = 0;       // current waypoint index
+  let progress = 0;    // 0..1 between waypoints[wpIdx] and wpIdx+1
+  let dwelling = false;
+  let dwellTimer = null;
+  let rafId = null;
+  let lastTs = null;
+  let startDelay = null;
+
+  function updatePopup() {
+    const fromStop = stops[waypoints[wpIdx]?.stopIdx ?? 0];
+    const toIdx    = (waypoints[wpIdx]?.stopIdx ?? 0) + 1;
+    const toStop   = stops[toIdx] ?? stops[0];
+    marker.bindPopup(
+      `<b>${routeName}</b><br>` +
+      `<span style="font-size:12px;color:#555">` +
+      (dwelling
+        ? `🛑 En parada: ${fromStop?.name ?? ''}`
+        : `🚌 Hacia: ${toStop?.name ?? ''}`) +
+      `</span>`
+    );
+  }
+
+  function tick(ts) {
+    if (!simActive) return;
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(ts - lastTs, 200);
+    lastTs = ts;
+
+    if (dwelling) { rafId = requestAnimationFrame(tick); return; }
+
+    const a = waypoints[wpIdx].pt;
+    const b = waypoints[wpIdx + 1]?.pt;
+
+    if (!b) {
+      // End of all waypoints — loop back to start
+      wpIdx = 0; progress = 0; lastTs = null;
+      marker.setLatLng(waypoints[0].pt);
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+
+    const distKm = haver(a[0], a[1], b[0], b[1]);
+    const travelMs = distKm > 0 ? (distKm / SPEED_KMH) * 3_600_000 : 50;
+    progress = Math.min(progress + dt / travelMs, 1);
+
+    const lat = a[0] + (b[0] - a[0]) * progress;
+    const lon = a[1] + (b[1] - a[1]) * progress;
+    marker.setLatLng([lat, lon]);
+
+    if (progress >= 1) {
+      wpIdx++;
+      progress = 0;
+      lastTs = null;
+
+      // Check if we just arrived at a stop
+      if (waypoints[wpIdx - 1]?.isStopArrival) {
+        dwelling = true;
+        updatePopup();
+        dwellTimer = setTimeout(() => {
+          dwelling = false;
+          updatePopup();
+        }, DWELL_MS);
+      }
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function begin() {
+    updatePopup();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (startOffset > 0) {
+    startDelay = setTimeout(begin, startOffset);
+  } else {
+    begin();
+  }
+
+  simIntervals.push({
+    clear() {
+      if (startDelay) clearTimeout(startDelay);
+      if (dwellTimer)  clearTimeout(dwellTimer);
+      if (rafId)       cancelAnimationFrame(rafId);
+    }
+  });
+}
+
+function stopSim() {
+  simIntervals.forEach(h => { if (h?.clear) h.clear(); else clearInterval(h); });
+  simIntervals = [];
+  if (simLayer) simLayer.clearLayers();
+  simActive = false;
+  const btn = document.getElementById('sim-btn');
+  if (btn) { btn.textContent = '▶ Simular unidades en mapa'; btn.removeAttribute('style'); btn.disabled = false; }
+  const cnt = document.getElementById('sim-count');
+  if (cnt) cnt.textContent = '';
+}
+
+// ══════════════════════════════════════════════
+// EMERGENCY MODE
+// ══════════════════════════════════════════════
+
+function toggleEmergMode() {
+  emergMode = !emergMode;
+  const panel = document.getElementById('emerg-panel');
+  const badge = document.getElementById('emerg-active-badge');
+  const btn   = document.getElementById('emerg-btn');
+  panel.classList.toggle('open', emergMode);
+  badge.style.display = emergMode ? 'inline-flex' : 'none';
+  btn.style.background = emergMode ? '#fef2f2' : '';
+  btn.style.fontWeight  = emergMode ? '700' : '';
+  if (emergMode) {
+    if (map) map.getContainer().style.cursor = 'crosshair';
+    toast('Modo emergencia — haz clic en el mapa o busca una dirección', 'w');
+  } else {
+    clearEmergency();
+  }
+}
+
+function clearEmergency() {
+  emergMode = false;
+  emergPoint = null;
+  if (dispatchRafId) { cancelAnimationFrame(dispatchRafId); dispatchRafId = null; }
+  if (emergMarker) { emergLayer.removeLayer(emergMarker); emergMarker = null; }
+  if (emergLayer) emergLayer.clearLayers();
+  if (emergDispatchLayer) emergDispatchLayer.clearLayers();
+  if (map) map.getContainer().style.cursor = '';
+  document.getElementById('emerg-panel').classList.remove('open');
+  document.getElementById('emerg-active-badge').style.display = 'none';
+  document.getElementById('emerg-btn').style.background = '';
+  document.getElementById('ranking').innerHTML = '';
+  document.getElementById('emerg-point-info').style.display = 'none';
+  document.getElementById('emerg-hint').style.display = 'block';
+  document.getElementById('emerg-addr-input').value = '';
+}
+
+// Place the red emergency pin and trigger ranking calculation
+function placeEmergencyPoint(lat, lon, label) {
+  if (!map) return;
+  if (emergMarker) emergLayer.removeLayer(emergMarker);
+  emergDispatchLayer.clearLayers();
+
+  emergPoint = { lat, lon };
+
+  const iconHtml =
+    `<div style="width:0;height:0;position:relative">` +
+    `<div style="position:absolute;transform:translate(-50%,-100%);background:#b91c1c;` +
+    `color:#fff;border-radius:50% 50% 50% 0;width:34px;height:34px;border:3px solid #fff;` +
+    `box-shadow:0 3px 10px rgba(185,28,28,.5);display:flex;align-items:center;` +
+    `justify-content:center;font-size:16px;transform-origin:bottom center;` +
+    `animation:pin-drop .3s ease">🔥</div></div>`;
+
+  emergMarker = L.marker([lat, lon], {
+    icon: L.divIcon({ html: iconHtml, className: '', iconSize: [0,0], iconAnchor: [0,0] }),
+    zIndexOffset: 1000
+  }).addTo(emergLayer).bindPopup('<b>Punto de emergencia</b>');
+
+  const info = document.getElementById('emerg-point-info');
+  info.style.display = 'block';
+  info.textContent = label
+    ? `📍 ${label} (${lat.toFixed(5)}, ${lon.toFixed(5)})`
+    : `📍 ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  document.getElementById('emerg-hint').style.display = 'none';
+  document.getElementById('emerg-active-badge').style.display = 'none';
+
+  calcEmergencyRanking(lat, lon);
+}
+
+// Geocode a text address using Nominatim (OSM, free, no key)
+async function geocodeAddress() {
+  const q = document.getElementById('emerg-addr-input').value.trim();
+  if (!q) { toast('Escribe una dirección primero', 'e'); return; }
+  const hint = document.getElementById('emerg-hint');
+  hint.style.display = 'block';
+  hint.textContent = '🔍 Buscando dirección…';
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
+    const res  = await fetch(url, { headers: { 'Accept-Language': 'es' } });
+    const data = await res.json();
+    if (!data.length) { hint.textContent = '⚠ No se encontró esa dirección. Intenta ser más específico.'; return; }
+    const { lat, lon, display_name } = data[0];
+    map.setView([+lat, +lon], 15);
+    placeEmergencyPoint(+lat, +lon, display_name.split(',').slice(0,2).join(','));
+    hint.style.display = 'none';
+    if (map) map.getContainer().style.cursor = 'default';
+  } catch(e) {
+    hint.textContent = '⚠ Error al buscar. Verifica tu conexión.';
+  }
+}
+
+// Core: for every vehicle currently simulating, ask OSRM how long it takes
+// to reach the emergency point, then rank and display results.
+async function calcEmergencyRanking(eLat, eLon) {
+  const rankEl = document.getElementById('ranking');
+  rankEl.innerHTML = '<div style="font-size:12px;color:var(--text2);padding:4px 0">⏳ Calculando tiempos con OSRM…</div>';
+
+  if (S.routes.length === 0) {
+    rankEl.innerHTML = '<div style="font-size:12px;color:var(--text3)">Inicia la simulación primero para tener unidades activas.</div>';
+    return;
+  }
+
+  // Build list of all active unit positions.
+  // If simulation is running we use live marker positions;
+  // otherwise we fall back to the first stop of each route.
+  const units = [];
+  S.routes.forEach(route => {
+    const stops = route.ids.map(id => S.stops.find(s => s.id === id)).filter(Boolean);
+    if (stops.length < 1) return;
+    const color = '#' + route.color;
+
+    // 1-stop route: single base unit
+    if (stops.length === 1) {
+      units.push({ label: `${route.short} ⚓`, routeName: route.name, color,
+                   lat: stops[0].lat, lon: stops[0].lon });
+      return;
+    }
+
+    // Forward unit
+    units.push({ label: `${route.short} →`, routeName: route.name, color,
+                 lat: stops[0].lat, lon: stops[0].lon });
+    // Return unit
+    if (stops.length >= 3) {
+      const last = stops[stops.length - 1];
+      units.push({ label: `${route.short} ←`, routeName: route.name, color,
+                   lat: last.lat, lon: last.lon });
+    }
+  });
+
+  if (!units.length) {
+    rankEl.innerHTML = '<div style="font-size:12px;color:var(--text3)">No hay unidades disponibles.</div>';
+    return;
+  }
+
+  // Query OSRM for each unit in parallel
+  const results = await Promise.all(units.map(async u => {
+    try {
+      const url =
+        `https://router.project-osrm.org/route/v1/driving/` +
+        `${u.lon},${u.lat};${eLon},${eLat}` +
+        `?overview=full&geometries=geojson&steps=false`;
+      const res  = await fetch(url);
+      const data = await res.json();
+      if (data.code !== 'Ok') throw new Error('no route');
+      const r = data.routes[0];
+      return {
+        ...u,
+        mins:  r.duration / 60,
+        km:    r.distance / 1000,
+        geom:  r.geometry.coordinates.map(c => [c[1], c[0]])
+      };
+    } catch {
+      return { ...u, mins: Infinity, km: 0, geom: [] };
+    }
+  }));
+
+  // Sort fastest first
+  results.sort((a, b) => a.mins - b.mins);
+
+  const medals = ['🥇','🥈','🥉'];
+  rankEl.innerHTML = results.map((r, i) => {
+    const invalid = r.mins === Infinity;
+    const isWinner = i === 0 && !invalid;
+    return `
+      <div class="rank-row ${isWinner ? 'winner' : ''}" id="rank-row-${i}">
+        <span class="rank-medal">${medals[i] || `${i+1}.`}</span>
+        <div class="rank-name">
+          <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${r.color};margin-right:5px"></span>
+          ${esc(r.label)} — ${esc(r.routeName)}
+        </div>
+        ${invalid
+          ? `<span class="rank-slow">sin ruta</span>`
+          : `<span class="rank-time" style="color:${isWinner?'var(--success)':'var(--text2)'}">${r.mins.toFixed(1)} min</span>
+             <span class="rank-km">${r.km.toFixed(1)} km</span>
+             ${isWinner ? `<span class="rank-badge">DESPACHAR</span>` : ''}`
+        }
+      </div>`;
+  }).join('');
+
+  // Draw route lines on map for all units (winner bold, others faint)
+  emergDispatchLayer.clearLayers();
+  results.forEach((r, i) => {
+    if (!r.geom.length) return;
+    const isWinner = i === 0;
+    L.polyline(r.geom, {
+      color: isWinner ? r.color : '#aaa',
+      weight: isWinner ? 5 : 2,
+      opacity: isWinner ? 0.9 : 0.4,
+      dashArray: isWinner ? null : '6 4'
+    }).addTo(emergDispatchLayer)
+      .bindPopup(`<b>${r.label}</b><br>${r.mins.toFixed(1)} min · ${r.km.toFixed(1)} km`);
+  });
+
+  // Auto-dispatch winner: animate marker along its route to the emergency point
+  const winner = results[0];
+  if (winner && winner.geom.length && winner.mins !== Infinity) {
+    dispatchWinner(winner);
+    toast(`🚨 Unidad más rápida: ${winner.label} — ${winner.mins.toFixed(1)} min`);
+  }
+}
+
+// Animate the winning unit along its OSRM path to the emergency point
+let dispatchRafId = null;
+function dispatchWinner(winner) {
+  if (dispatchRafId) cancelAnimationFrame(dispatchRafId);
+  const SPEED_KMH = 60;
+  const iconHtml =
+    `<div style="background:${winner.color};color:#fff;border-radius:20px;` +
+    `padding:3px 9px;font-size:11px;font-weight:700;border:2px solid #fff;` +
+    `box-shadow:0 2px 8px rgba(0,0,0,.4);white-space:nowrap;` +
+    `animation:dispatch-pulse .6s 4">🚒 ${winner.label}</div>`;
+
+  const dispatchMarker = L.marker(winner.geom[0], {
+    icon: L.divIcon({ html: iconHtml, className: '', iconAnchor: [0, 12] }),
+    zIndexOffset: 800
+  }).addTo(emergDispatchLayer)
+    .bindPopup(`<b>🚒 ${winner.label}</b><br>En camino a emergencia<br>${winner.mins.toFixed(1)} min · ${winner.km.toFixed(1)} km`);
+
+  let wpIdx = 0, progress = 0, lastTs = null;
+  let dispatched = true;
+
+  function tick(ts) {
+    if (!dispatched) return;
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(ts - lastTs, 200);
+    lastTs = ts;
+
+    const a = winner.geom[wpIdx];
+    const b = winner.geom[wpIdx + 1];
+    if (!b) return; // arrived
+
+    const distKm = haver(a[0], a[1], b[0], b[1]);
+    const travelMs = distKm > 0 ? (distKm / SPEED_KMH) * 3_600_000 : 30;
+    progress = Math.min(progress + dt / travelMs, 1);
+
+    dispatchMarker.setLatLng([
+      a[0] + (b[0] - a[0]) * progress,
+      a[1] + (b[1] - a[1]) * progress
+    ]);
+
+    if (progress >= 1) { wpIdx++; progress = 0; lastTs = null; }
+    dispatchRafId = requestAnimationFrame(tick);
+  }
+
+  dispatchRafId = requestAnimationFrame(tick);
+}
+
+function renderRoutes() {
+  const el = document.getElementById('routes-saved');
+  if (!S.routes.length) { el.innerHTML=''; return; }
+  el.innerHTML = '<div class="section-title">Rutas guardadas</div>'
+    + S.routes.map(r=>`
+    <div class="route-card">
+      <div class="route-header">
+        <span class="route-badge" style="background:#${r.color}22;color:#${r.color};border:1px solid #${r.color}55">${esc(r.short)}</span>
+        <button class="btn btn-danger btn-sm" onclick="removeRoute(${r.id})">Eliminar</button>
+      </div>
+      <div style="font-size:14px;font-weight:500;margin-bottom:8px">${esc(r.name)}</div>
+      <div style="font-size:12px;color:var(--text2);display:flex;gap:16px;margin-bottom:10px">
+        <span>⏱ Inicio ${r.start}</span>
+        <span>🔁 Cada ${r.freq} min</span>
+        <span>🚌 ${r.trips} viajes/día</span>
+      </div>
+      <div class="stop-order">
+        ${r.ids.map((id,i)=>{
+          const s=S.stops.find(s=>s.id===id);
+          return `${i>0?'<div class="order-line" style="margin-left:11px"></div>':''}
+          <div class="order-item"><div class="order-dot"></div>${s?esc(s.name):'(parada eliminada)'}</div>`;
+        }).join('')}
+      </div>
+    </div>`).join('');
+}
+
+// ── Export ──
+function buildExport() {
+  document.getElementById('ex-stops').textContent = S.stops.length;
+  document.getElementById('ex-routes').textContent = S.routes.length;
+  document.getElementById('ex-trips').textContent = S.routes.reduce((a,r)=>a+r.trips,0);
+  buildValidation();
+}
+
+function buildValidation() {
+  const agName = document.getElementById('ag_name').value.trim();
+  const tz = document.getElementById('ag_tz').value;
+  const start = document.getElementById('svc_start').value;
+  const end = document.getElementById('svc_end').value;
+  const url = document.getElementById('ag_url').value.trim();
+  const checks = [
+    { ok:!!agName, warn:false, msg: agName ? `Institución: ${agName}` : 'Nombre de institución faltante — ve al Paso 1' },
+    { ok:S.stops.length>=2, warn:false, msg: `${S.stops.length} parada(s) — se necesitan mínimo 2` },
+    { ok:S.routes.length>=1, warn:false, msg: S.routes.length ? `${S.routes.length} ruta(s) configurada(s)` : 'Sin rutas — ve al Paso 3' },
+    { ok:!!start&&!!end, warn:true, msg: start&&end ? `Período: ${start} → ${end}` : 'Fechas de servicio no definidas (se usarán valores por defecto)' },
+    { ok:!url||isURL(url), warn:false, msg: !url?'URL de institución vacía (opcional)': isURL(url)?'URL válida':'URL inválida — corrígela en el Paso 1' },
+  ];
+  document.getElementById('val-list').innerHTML = checks.map(c=>`
+    <div class="val-row">
+      <span class="${c.ok?'v-ok':c.warn?'v-warn':'v-err'}">${c.ok?'✓':c.warn?'⚠':'✕'}</span>
+      <span style="font-size:13px">${c.msg}</span>
+    </div>`).join('');
+  const errs = checks.filter(c=>!c.ok&&!c.warn).length;
+  document.getElementById('btn-export').disabled = errs>0;
+  document.getElementById('btn-export').textContent = errs>0 ? '✕ Corrige los errores primero' : '⬇ Descargar GTFS (.zip)';
+}
+
+function updateStatus() {
+  const agName = document.getElementById('ag_name').value.trim();
+  const el = document.getElementById('status-chip');
+  const ok = agName && S.stops.length>=2 && S.routes.length>=1;
+  const partial = agName || S.stops.length>0;
+  el.textContent = ok ? '✓ Listo para exportar' : partial ? 'En progreso…' : 'Incompleto';
+  el.className = 'chip ' + (ok?'chip-ok':partial?'chip-warn':'chip-err');
+}
+
+// ── GTFS Export ──
+function exportGTFS() {
+  const agName = document.getElementById('ag_name').value.trim();
+  if (!agName||S.stops.length<2||S.routes.length<1) { toast('Completa los pasos anteriores primero','e'); return; }
+
+  const zip = new JSZip();
+  const agUrl = document.getElementById('ag_url').value.trim()||'https://ejemplo.gob.mx';
+  const tz = document.getElementById('ag_tz').value;
+  const agPhone = document.getElementById('ag_phone').value.trim();
+  const sDate = (document.getElementById('svc_start').value||new Date().toISOString().slice(0,10)).replace(/-/g,'');
+  const eDate = (document.getElementById('svc_end').value||new Date(Date.now()+365*864e5).toISOString().slice(0,10)).replace(/-/g,'');
+  const days = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday']
+    .map(d=>document.querySelector(`.day-btn[data-d="${d}"]`).classList.contains('on')?'1':'0').join(',');
+
+  // agency.txt
+  let ag = 'agency_id,agency_name,agency_url,agency_timezone,agency_lang';
+  if (agPhone) ag += ',agency_phone';
+  ag += `\n1,${csv(agName)},${csv(agUrl)},${tz},es`;
+  if (agPhone) ag += `,${csv(agPhone)}`;
+  zip.file('agency.txt', ag);
+
+  // stops.txt
+  zip.file('stops.txt','stop_id,stop_name,stop_desc,stop_lat,stop_lon,location_type,wheelchair_boarding\n'
+    +S.stops.map(s=>`${s.id},${csv(s.name)},${csv(s.desc||'')},${s.lat},${s.lon},0,0`).join('\n'));
+
+  // routes.txt
+  zip.file('routes.txt','route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color\n'
+    +S.routes.map(r=>`${r.id},1,${csv(r.short)},${csv(r.name)},${r.type},${r.color.toUpperCase()},${r.tcolor.toUpperCase()}`).join('\n'));
+
+  // calendar.txt
+  zip.file('calendar.txt',`service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n1,${days},${sDate},${eDate}`);
+
+  // trips + stop_times
+  let trips = 'route_id,service_id,trip_id,trip_headsign,direction_id';
+  let st = 'trip_id,arrival_time,departure_time,stop_id,stop_sequence,timepoint';
+  let shapes = 'shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence';
+  let tid = 1;
+
+  S.routes.forEach(r=>{
+    const pts = r.ids.map(id=>S.stops.find(s=>s.id===id)).filter(Boolean);
+    if (pts.length<2) return;
+    const shid = `SH${r.id}`;
+    const head = csv(pts[pts.length-1].name);
+    pts.forEach((s,i)=>{ shapes+=`\n${shid},${s.lat},${s.lon},${i+1}`; });
+    for (let t=0;t<r.trips;t++) {
+      trips+=`\n${r.id},1,${tid},${head},0`;
+      let time = addMins(r.start, t*r.freq);
+      pts.forEach((s,seq)=>{
+        st+=`\n${tid},${time},${time},${s.id},${seq+1},1`;
+        if (seq<pts.length-1) {
+          const d=haver(s.lat,s.lon,pts[seq+1].lat,pts[seq+1].lon);
+          time=addMins(time,Math.max(1,Math.round(d/30*60)));
+        }
+      });
+      tid++;
+    }
+  });
+
+  zip.file('trips.txt',trips);
+  zip.file('stop_times.txt',st);
+  if (document.getElementById('inc_sh').checked) zip.file('shapes.txt',shapes);
+  if (document.getElementById('inc_fi').checked) {
+    zip.file('feed_info.txt',`feed_publisher_name,feed_publisher_url,feed_lang,feed_version,feed_start_date,feed_end_date\n${csv(agName)},${csv(agUrl)},es,${document.getElementById('feed_ver').value},${sDate},${eDate}`);
+  }
+  if (document.getElementById('inc_tr').checked) {
+    let tr='from_stop_id,to_stop_id,transfer_type,min_transfer_time\n';
+    for (let i=0;i<S.stops.length;i++) for (let j=i+1;j<S.stops.length;j++) {
+      if (haver(S.stops[i].lat,S.stops[i].lon,S.stops[j].lat,S.stops[j].lon)<.2)
+        tr+=`${S.stops[i].id},${S.stops[j].id},2,120\n`;
+    }
+    zip.file('transfers.txt',tr);
+  }
+
+  const name = clean(document.getElementById('zip_name').value||'gtfs_feed');
+  zip.generateAsync({type:'blob',compression:'DEFLATE'}).then(b=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(b); a.download=name+'.zip'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+    toast('Archivo GTFS descargado correctamente');
+  });
+}
+
+function exportJSON() {
+  const d={stops:S.stops.map(({_m,...s})=>s),routes:S.routes};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
+  a.download='gtfs_preview.json'; a.click();
+}
+
+// ══════════════════════════════════════════════
+// FUEL CALCULATOR
+// ══════════════════════════════════════════════
+
+// Each route stores its calculated km/trip after OSRM fetch
+// S.routes[i].fuelKm  — km per one-way trip (OSRM)
+// S.routes[i].fuelConsL — L/km consumption (user input)
+
+function buildFuelPage() {
+  if (!S.routes.length) {
+    document.getElementById('fuel-routes-list').innerHTML =
+      `<div class="fuel-empty"><div style="font-size:28px;margin-bottom:8px">⛽</div>
+       <div>Crea rutas en el Paso 3 para calcular el combustible.</div></div>`;
+    document.getElementById('fuel-total-box').style.display = 'none';
+    document.getElementById('fuel-table-wrap').style.display = 'none';
+    return;
+  }
+
+  // Only rebuild cards for routes not already rendered (preserves user edits)
+  const container = document.getElementById('fuel-routes-list');
+  const existingIds = new Set([...container.querySelectorAll('[id^="fcard-"]')].map(el => +el.id.replace('fcard-','')));
+  const currentIds  = new Set(S.routes.map(r => r.id));
+
+  // Remove cards for deleted routes
+  existingIds.forEach(id => { if (!currentIds.has(id)) document.getElementById(`fcard-${id}`)?.remove(); });
+
+  // Add cards for new routes
+  S.routes.forEach(r => {
+    if (existingIds.has(r.id)) return; // already rendered — don't overwrite
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <div class="fuel-route-card" id="fcard-${r.id}">
+        <div class="fuel-route-header">
+          <span class="fuel-route-badge" style="background:#${r.color}22;color:#${r.color};border:1px solid #${r.color}44">${esc(r.short)}</span>
+          <span style="font-size:13px;font-weight:500">${esc(r.name)}</span>
+          <span style="margin-left:auto;font-size:12px;color:var(--text3)" id="fkm-${r.id}">
+            ${r.fuelKm ? `${r.fuelKm.toFixed(2)} km/viaje` : 'Sin distancia — presiona Calcular'}
+          </span>
+        </div>
+        <div class="fuel-inputs">
+          <div class="field">
+            <label>Consumo (L/km)</label>
+            <input type="number" id="fcons-${r.id}" value="${r.fuelConsL||fuelDefault(r.type)}" step="0.01" min="0.05" max="2"
+              oninput="updateRouteFuel(${r.id})" placeholder="0.28"/>
+            <span class="note">${fuelHint(r.type)}</span>
+          </div>
+          <div class="field">
+            <label>Viajes/día (esta ruta)</label>
+            <input type="number" id="ftrips-${r.id}" value="${r.trips}" min="1" max="200"
+              oninput="updateRouteFuel(${r.id})"/>
+          </div>
+          <div class="field">
+            <label>Unidades en esta ruta</label>
+            <input type="number" id="funits-${r.id}" value="${r.fuelUnits||1}" min="1" max="50"
+              oninput="updateRouteFuel(${r.id})"/>
+          </div>
+        </div>
+        <div class="fuel-result-grid" id="fresult-${r.id}">
+          <div class="fuel-kpi"><div class="fnum" id="fkm-day-${r.id}">—</div><div class="flbl">km/día</div></div>
+          <div class="fuel-kpi"><div class="fnum" id="flt-day-${r.id}">—</div><div class="flbl">L/día</div></div>
+          <div class="fuel-kpi"><div class="fnum" id="flt-mes-${r.id}">—</div><div class="flbl">L/mes</div></div>
+          <div class="fuel-kpi"><div class="fnum" id="fcost-mes-${r.id}">—</div><div class="flbl">$/mes</div></div>
+        </div>
+      </div>`;
+    container.appendChild(div.firstElementChild);
+  });
+
+  if (S.routes.some(r => r.fuelKm)) recalcFuel();
+}
+
+// Fetch OSRM distances for every route segment and sum them up
+async function calcFuelDistances() {
+  if (!S.routes.length) { toast('No hay rutas para calcular','e'); return; }
+  const btn = document.getElementById('btn-fuel-calc');
+  btn.textContent = '⏳ Consultando OSRM…';
+  btn.disabled = true;
+
+  for (const route of S.routes) {
+    const stops = route.ids.map(id => S.stops.find(s => s.id === id)).filter(Boolean);
+    if (stops.length < 2) { route.fuelKm = 0; continue; }
+
+    let totalKm = 0;
+    for (let i = 0; i < stops.length - 1; i++) {
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/` +
+          `${stops[i].lon},${stops[i].lat};${stops[i+1].lon},${stops[i+1].lat}` +
+          `?overview=false`;
+        const res  = await fetch(url);
+        const data = await res.json();
+        if (data.code === 'Ok') totalKm += data.routes[0].distance / 1000;
+        else totalKm += haver(stops[i].lat,stops[i].lon,stops[i+1].lat,stops[i+1].lon);
+      } catch {
+        totalKm += haver(stops[i].lat,stops[i].lon,stops[i+1].lat,stops[i+1].lon);
+      }
+    }
+    route.fuelKm = +totalKm.toFixed(3);
+
+    // Update the km label on the card if visible
+    const el = document.getElementById(`fkm-${route.id}`);
+    if (el) el.textContent = `${route.fuelKm.toFixed(2)} km/viaje`;
+  }
+
+  btn.textContent = '🔄 Recalcular distancias';
+  btn.disabled = false;
+  recalcFuel();
+  toast('Distancias calculadas con OSRM');
+}
+
+// Triggered by any input change — recomputes all numbers
+function recalcFuel() {
+  const price    = parseFloat(document.getElementById('fuel_price').value) || 24.5;
+  const opDays   = parseInt(document.getElementById('fuel_days').value)    || 26;
+
+  let totalKmDay = 0, totalLtDay = 0;
+
+  S.routes.forEach(r => {
+    const consL  = parseFloat(document.getElementById(`fcons-${r.id}`)?.value)  || r.fuelConsL || 0.28;
+    const trips  = parseInt(document.getElementById(`ftrips-${r.id}`)?.value)   || r.trips || 1;
+    const units  = parseInt(document.getElementById(`funits-${r.id}`)?.value)   || 1;
+
+    r.fuelConsL  = consL;
+    r.fuelUnits  = units;
+
+    const kmTrip = r.fuelKm || 0;
+    const kmDay  = kmTrip * trips * units;
+    const ltDay  = kmDay * consL;
+    const ltMes  = ltDay * opDays;
+    const costMes= ltMes * price;
+
+    totalKmDay += kmDay;
+    totalLtDay += ltDay;
+
+    // Update card KPIs
+    const set = (id, val) => { const e=document.getElementById(id); if(e) e.textContent=val; };
+    set(`fkm-day-${r.id}`,  kmDay  > 0 ? kmDay.toFixed(1)   : '—');
+    set(`flt-day-${r.id}`,  ltDay  > 0 ? ltDay.toFixed(1)   : '—');
+    set(`flt-mes-${r.id}`,  ltMes  > 0 ? ltMes.toFixed(0)   : '—');
+    set(`fcost-mes-${r.id}`,costMes> 0 ? `$${fmt(costMes)}`  : '—');
+  });
+
+  // Global totals
+  const totalLtMes   = totalLtDay * opDays;
+  const totalCostMes = totalLtMes * price;
+
+  if (totalKmDay > 0) {
+    document.getElementById('fuel-total-box').style.display = 'block';
+    document.getElementById('ft-km').textContent  = totalKmDay.toFixed(1);
+    document.getElementById('ft-lt').textContent  = totalLtDay.toFixed(1);
+    document.getElementById('ft-mes').textContent = `$${fmt(totalCostMes)}`;
+    buildFuelTable(price, opDays);
+  }
+}
+
+function updateRouteFuel(id) { recalcFuel(); }
+
+// Build summary table
+function buildFuelTable(price, opDays) {
+  document.getElementById('fuel-table-wrap').style.display = 'block';
+  document.getElementById('fuel-table-body').innerHTML = S.routes.map(r => {
+    const cons   = r.fuelConsL || 0.28;
+    const units  = r.fuelUnits || 1;
+    const kmTrip = r.fuelKm   || 0;
+    const trips  = parseInt(document.getElementById(`ftrips-${r.id}`)?.value) || r.trips || 1;
+    const kmDay  = kmTrip * trips * units;
+    const ltDay  = kmDay * cons;
+    const ltMes  = ltDay * opDays;
+    const costMes= ltMes * price;
+    return `<tr>
+      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#${r.color};margin-right:6px"></span>
+          <strong>${esc(r.short)}</strong> ${esc(r.name)}</td>
+      <td>${kmTrip.toFixed(2)}</td>
+      <td>${trips} × ${units} ud.</td>
+      <td>${kmDay.toFixed(1)}</td>
+      <td>${ltDay.toFixed(1)}</td>
+      <td>${ltMes.toFixed(0)}</td>
+      <td>$${fmt(costMes)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Export fuel report as CSV
+function exportFuelCSV() {
+  if (!S.routes.length) { toast('No hay datos para exportar','e'); return; }
+  const price  = parseFloat(document.getElementById('fuel_price').value) || 24.5;
+  const opDays = parseInt(document.getElementById('fuel_days').value)    || 26;
+  let csvData = 'Ruta,Código,km/viaje,Viajes/día,Unidades,Consumo L/km,km/día,L/día,L/mes,Costo mensual MXN\n';
+  S.routes.forEach(r => {
+    const cons   = r.fuelConsL || 0.28;
+    const units  = r.fuelUnits || 1;
+    const kmTrip = r.fuelKm   || 0;
+    const trips  = parseInt(document.getElementById(`ftrips-${r.id}`)?.value) || r.trips || 1;
+    const kmDay  = kmTrip * trips * units;
+    const ltDay  = kmDay * cons;
+    const ltMes  = ltDay * opDays;
+    const costMes= ltMes * price;
+    csvData += `"${r.name}","${r.short}",${kmTrip.toFixed(3)},${trips},${units},${cons},${kmDay.toFixed(2)},${ltDay.toFixed(2)},${ltMes.toFixed(1)},${costMes.toFixed(2)}\n`;
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csvData],{type:'text/csv;charset=utf-8'}));
+  a.download = 'reporte_combustible.csv'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  toast('Reporte CSV exportado');
+}
+
+function fuelDefault(type) {
+  const defaults = { 101: 0.10, 102: 0.14, 103: 0.04, 200: 0.30, 3: 0.25 };
+  return defaults[type] ?? 0.25; // safe fallback for any unknown type
+}
+function fuelHint(type) {
+  const map = {
+    101: 'Coche ≈ 0.08–0.12 L/km',
+    102: 'Camioneta ≈ 0.12–0.16 L/km',
+    103: 'Moto ≈ 0.03–0.06 L/km',
+    200: 'Emergencias ≈ 0.28–0.35 L/km',
+    3:   'Autobús ≈ 0.22–0.28 L/km',
+  };
+  return map[type] ?? 'Ingresa el consumo real del vehículo';
+}
+
+function fmt(n){ return n.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+// ── Utils ──
+function clean(s){ return (s||'').replace(/[<>"'`\\]/g,'').trim(); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function csv(v){ const s=String(v||'').replace(/"/g,'""'); return(s.includes(',')||s.includes('"'))?`"${s}"`:s; }
+function isURL(u){ try{return['http:','https:'].includes(new URL(u).protocol);}catch{return false;} }
+function addMins(t,m){ const p=t.split(':').map(Number); let s=p[0]*3600+p[1]*60+p[2]+m*60; return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function haver(a,b,c,d){ const R=6371,dL=(c-a)*Math.PI/180,dN=(d-b)*Math.PI/180,x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dN/2)**2; return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)); }
+
+function toast(msg,t=''){
+  const el=document.getElementById('toast');
+  const pre=t==='e'?'✕ ':t==='w'?'⚠ ':'✓ ';
+  el.textContent=pre+msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),3200);
+}
+
+// ── Init ──
+document.getElementById('days-row').addEventListener('click',e=>{
+  const b=e.target.closest('.day-btn'); if(!b) return;
+  b.classList.toggle('on');
+});
+
+document.getElementById('r_color').addEventListener('input',e=>{
+  const v=e.target.value.replace('#','');
+  if (/^[0-9a-fA-F]{6}$/.test(v)) document.getElementById('color-preview').style.background='#'+v;
+});
+
+document.getElementById('ag_name').addEventListener('input',updateStatus);
+
+(function init(){
+  const t=new Date();
+  document.getElementById('svc_start').value=t.toISOString().slice(0,10);
+  const e=new Date(t); e.setFullYear(e.getFullYear()+1);
+  document.getElementById('svc_end').value=e.toISOString().slice(0,10);
+  goStep(0);
+})();
+</script>
+</body>
+</html>
